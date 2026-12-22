@@ -166,6 +166,7 @@ const VOICE={ // one blip every `every` characters
   agent:{f:()=>140+Math.random()*90,type:'sawtooth',every:2,d:.05,glitch:true},
   you:{f:()=>330,type:'square',every:2,d:.03,v:.02},
   gpt:{f:()=>520,type:'square',every:2,d:.04,v:.03},
+  gem:{f:()=>Math.random()<.5?600:900,type:'triangle',every:1,d:.04,v:.04},
 };
 const SFX={open:()=>[0,4,7,12].forEach((n,i)=>setTimeout(()=>beep(523*2**(n/12),.12,'triangle',.06),i*90)),
   wrong:()=>{beep(200,.18,'sawtooth',.05);setTimeout(()=>beep(150,.22,'sawtooth',.05),120)},
@@ -205,13 +206,52 @@ function bgLibrary(){sky('#120e26','#241a3e');
   if(!tidy){for(let i=0;i<9;i++){cx.fillStyle=cols[i%6];cx.fillRect(20+i*26,336+(i%3)*8,14,6)}}
   const done=S&&S.areas.library&&S.areas.library.cleared;cx.fillStyle=done?'#ffd27a':'#2a2150';cx.fillRect(112,64,46,52);cx.fillStyle='#120e26';cx.fillRect(116,68,38,44);
   if(!done){cx.fillStyle='#ffd27a';cx.fillRect(130,86,10,8)}}
+/* the mirror world: the real room on the left, the agent's copy on the right */
+const ROOM={L:{x:8,y:84},R:{x:139,y:84},w:123,h:150};
+const DIFFS=[ // positions inside a room; the copy differs at each
+  {id:'moon',x:18,y:14,w:40,h:34,name:'窓の月'},
+  {id:'clock',x:80,y:14,w:26,h:26,name:'時計の針'},
+  {id:'plant',x:8,y:68,w:30,h:40,name:'鉢植え'},
+  {id:'lamp',x:86,y:54,w:26,h:34,name:'ランプ'}];
+const FAKE_SHELF={x:56,y:58,w:28,h:52};
+function drawRoom(o,fake,found){const X=o.x,Y=o.y,w=ROOM.w,h=ROOM.h;
+  cx.fillStyle='#2b2450';cx.fillRect(X,Y,w,h);cx.fillStyle='#3a2f5a';cx.fillRect(X,Y+108,w,h-108);
+  cx.strokeStyle='#4b4182';cx.lineWidth=2;cx.strokeRect(X+1,Y+1,w-2,h-2);cx.lineWidth=1;
+  // window + moon (the copy's crescent faces the other way)
+  cx.fillStyle='#16224d';cx.fillRect(X+18,Y+14,40,34);cx.fillStyle='#3d3470';cx.fillRect(X+37,Y+14,2,34);cx.fillRect(X+18,Y+30,40,2);
+  cx.fillStyle='#fff3c4';cx.beginPath();cx.arc(X+29,Y+23,6,0,6.28);cx.fill();cx.fillStyle='#16224d';cx.beginPath();cx.arc(X+29+(fake?-3:3),Y+21,5,0,6.28);cx.fill();
+  // clock (10:10 in the real room, 2:50 in the copy)
+  cx.fillStyle='#e8e0f6';cx.beginPath();cx.arc(X+93,Y+27,10,0,6.28);cx.fill();cx.strokeStyle='#2b2450';cx.lineWidth=2;cx.beginPath();
+  cx.moveTo(X+93,Y+27);cx.lineTo(X+93+(fake?5:-5),Y+22);cx.moveTo(X+93,Y+27);cx.lineTo(X+93+(fake?-6:6),Y+21);cx.stroke();cx.lineWidth=1;
+  // bookshelf (the same in both rooms)
+  cx.fillStyle='#4a3424';cx.fillRect(X+56,Y+58,28,52);const bc=['#c4473a','#3d6fd1','#3fa36b','#e0b840'];
+  for(let r=0;r<3;r++)for(let i=0;i<4;i++){cx.fillStyle=bc[(i+r)%4];cx.fillRect(X+59+i*6,Y+62+r*16,4,12)}
+  // plant (the copy has a small pink flower)
+  cx.fillStyle='#8a5a3a';cx.fillRect(X+14,Y+92,16,14);cx.fillStyle='#4fa36b';
+  for(const [dx,dy] of [[0,-12],[-6,-6],[6,-8],[-2,-18],[5,-16]])cx.fillRect(X+21+dx,Y+92+dy,4,8);
+  if(fake){cx.fillStyle='#ff8fc8';cx.fillRect(X+27,Y+72,4,4)}
+  // lamp (lit in the real room, dark in the copy)
+  cx.fillStyle='#5a4f80';cx.fillRect(X+98,Y+68,2,36);cx.fillRect(X+92,Y+104,14,3);
+  cx.fillStyle=fake?'#6e6690':'#ffd27a';cx.fillRect(X+90,Y+58,18,12);
+  if(!fake){cx.fillStyle='rgba(255,210,122,.18)';cx.beginPath();cx.arc(X+99,Y+66,16,0,6.28);cx.fill()}
+  // marks on what's been found
+  cx.strokeStyle='#ffd27a';cx.lineWidth=2;for(const d of DIFFS){if(!found[d.id])continue;cx.beginPath();cx.arc(X+d.x+d.w/2,Y+d.y+d.h/2,Math.max(d.w,d.h)/2+2,0,6.28);cx.stroke()}cx.lineWidth=1}
+function bgMirror(){sky('#0f0c24','#1e1840');drawStars(.4);const M=mirState();
+  cx.font='10px DotGothic16, monospace';cx.textAlign='center';cx.fillStyle='#b3a7d6';cx.fillText('もとの部屋',ROOM.L.x+ROOM.w/2,ROOM.L.y-6);cx.fillStyle='#ff8fa3';cx.fillText('コピー',ROOM.R.x+ROOM.w/2,ROOM.R.y-6);
+  drawRoom(ROOM.L,false,M.found);
+  if(M.cleared){cx.globalAlpha=.25}drawRoom(ROOM.R,true,M.found);cx.globalAlpha=1;
+  if(mode==='spot'&&MIR.miss){const m=MIR.miss,a=1-(performance.now()-m.t)/600;if(a>0){cx.strokeStyle=`rgba(255,77,109,${a})`;cx.lineWidth=2;cx.beginPath();cx.moveTo(m.x-5,m.y-5);cx.lineTo(m.x+5,m.y+5);cx.moveTo(m.x+5,m.y-5);cx.lineTo(m.x-5,m.y+5);cx.stroke();cx.lineWidth=1}}
+  if(mode==='spot'&&MIR.flash){const d=DIFFS.find(x=>x.id===MIR.flash.id),a=1-(performance.now()-MIR.flash.t)/1800;
+    if(a>0){cx.strokeStyle=`rgba(127,224,196,${a})`;cx.setLineDash([3,3]);cx.strokeRect(ROOM.R.x+d.x-2,ROOM.R.y+d.y-2,d.w+4,d.h+4);cx.setLineDash([])}}}
 function drawStage(){
   if(scene==='room')bgRoom();else if(scene==='gate')bgGate(false);else if(scene==='gateOpen')bgGate(true);
-  else if(scene==='town')bgTown(false);else if(scene==='townLit')bgTown(true);else if(scene==='library')bgLibrary();
+  else if(scene==='town')bgTown(false);else if(scene==='townLit')bgTown(true);else if(scene==='library')bgLibrary();else if(scene==='mirror')bgMirror();
   const f=((performance.now()/170)|0)%8;
   for(const side of ['left','right']){const who=stage[side];if(!who)continue;
     const x=side==='left'?18:W-18-80,y=170,dim=stage.speaker&&stage.speaker!==who?.55:1;
     if(who==='agent'){drawAgent(x+40,y+60);continue}
+    if(who==='gemA'||who==='gemB'){sprite('gem',0,x,y,2,dim);if(who===MIR.fake){cx.fillStyle='#ff8fc8';
+      for(const [px,py] of [[6,4],[6,5],[4,6],[5,6],[7,6],[8,6],[6,7],[6,8]])cx.fillRect(x+px*2,y+py*2,2,2)}continue}
     const crying=who==='otaku'&&stage.face==='cry';
     sprite(who,crying?1+f%4:0,x,y,2,dim)}}
 function drawAgent(x,y){const t=performance.now()/200;
@@ -226,7 +266,7 @@ const NODES={
   outside:{x:52,y:322,name:'外とつながる部屋',cost:60,desc:'5社のAIとつながるための部屋。APIキーを差し込むと仲間が戻る。'},
   tower:{x:218,y:322,name:'料金の塔',cost:60,desc:'AIに頼むたびに灯を払う、その記録が残る塔。'},
   library:{x:46,y:212,name:'バラバラの書庫',cost:100,ai:'gpt',area:true,desc:'記憶の本が散らかった書庫。ChatGPTが閉じ込められているらしい。'},
-  mirror:{x:224,y:212,name:'本物と偽物の世界',cost:100,ai:'gem',desc:'本物とそっくりな偽物が混ざった場所。Geminiの気配がする。'},
+  mirror:{x:224,y:212,name:'本物と偽物の世界',cost:100,ai:'gem',area:true,desc:'本物とそっくりな偽物が混ざった場所。Geminiの気配がする。'},
   keeper:{x:70,y:108,name:'融通のきかない門番',cost:100,ai:'grok',desc:'どうしても通してくれない門番がいる。Grokが呼ばれている気がする。'},
   notice:{x:200,y:108,name:'通知が鳴りやまない部屋',cost:100,ai:'mochi',desc:'通知が鳴りやまない部屋。本物の知らせを教えてくれる誰かがいる。'},
   core:{x:135,y:232,name:'守りの間',desc:'乗っ取りの中心。仲間がそろうまで近づけない。'},
@@ -262,7 +302,7 @@ function label(n,col,sub){cx.font='10px DotGothic16, monospace';cx.textAlign='ce
   if(sub){cx.fillStyle='#b3a7d6';cx.fillText(sub,x,n.y+30)}}
 
 /* ---------- dialogue engine ---------- */
-const NAMES={otaku:'AIオタク',claude:'Claude',agent:'？？？',you:'あなた',gpt:'ChatGPT'};
+const NAMES={otaku:'AIオタク',claude:'Claude',agent:'？？？',you:'あなた',gpt:'ChatGPT',gem:'Gemini',gemA:'左のGemini',gemB:'右のGemini',grok:'Grok',mochi:'Mochi'};
 let queue=[],typing=null,onDone=null;
 function play(lines,done){queue=lines.slice();onDone=done||null;$('box').hidden=false;$('hud').hidden=true;$('panel').hidden=true;step()}
 function step(){$('choices').innerHTML='';
@@ -275,8 +315,8 @@ function step(){$('choices').innerHTML='';
     showText(L.who||null,L.t,()=>showChoices(L.choice));return}
   if(L.t==null)return step();
   showText(L.who||null,L.t)}
-function showText(who,t,after){stage.speaker=who;const nm=$('name');nm.hidden=!who;if(who){nm.textContent=NAMES[who];nm.style.color=who==='agent'?'var(--glitch)':who==='otaku'?'var(--rose)':who==='claude'?'var(--lamp)':who==='gpt'?'#7fe0c4':'var(--ink)'}
-  const el=$('text');el.textContent='';$('next').hidden=true;let i=0;const v=VOICE[who];
+function showText(who,t,after){stage.speaker=who;const nm=$('name');nm.hidden=!who;if(who){nm.textContent=NAMES[who];nm.style.color=who==='agent'?'var(--glitch)':who==='otaku'?'var(--rose)':who==='claude'?'var(--lamp)':who==='gpt'?'#7fe0c4':who.startsWith('gem')?'#a9b8ff':'var(--ink)'}
+  const el=$('text');el.textContent='';$('next').hidden=true;let i=0;const v=VOICE[who&&who.startsWith('gem')?'gem':who];
   clearInterval(typing);
   typing=setInterval(()=>{if(i>=t.length){clearInterval(typing);typing=null;if(after)after();else $('next').hidden=false;return}
     const ch=t[i++];el.textContent+=ch;
@@ -369,7 +409,7 @@ function afterLight(id){
     {who:'claude',t:ai?`この奥に${nm}がいるみたい。`:'この部屋、ほかのみんなとつながるための場所みたい。'},
     {who:'otaku',t:'……ごめん、この先はまだ作ってる途中なんだって'},
     {who:'claude',t:'試作版はここまで。続きができたら、また一緒に来よう。'}],toMap)}
-cv.addEventListener('click',e=>{if(mode!=='map'||!$('panel').hidden)return;audio();const r=cv.getBoundingClientRect();
+cv.addEventListener('click',e=>{if(mode==='spot')return spotTap(e);if(mode!=='map'||!$('panel').hidden)return;audio();const r=cv.getBoundingClientRect();
   const x=(e.clientX-r.left)/r.width*W,y=(e.clientY-r.top)/r.height*H;let best=null,bd=26;
   for(const [id,n] of Object.entries(NODES)){const d=Math.hypot(n.x-x,n.y-y);if(d<bd&&(S.lit[id]||avail(id)||id==='core')){bd=d;best=id}}
   if(best)openNode(best)});
@@ -401,7 +441,7 @@ const LIB={
     {id:'D',label:'黄色い本',page:4,text:'11月2日　Claudeに猫のサイトを頼んだら、リアルなのにどこかコレジャナイ猫が来た。'},
   ],code:'2479'};
 const libState=()=>S.areas.library=S.areas.library||{read:{},cleared:false,tidy:null,intro:false};
-function enterArea(id){if(id!=='library')return;const L=libState();mode='scene';$('hud').hidden=true;
+function enterArea(id){if(id==='mirror')return enterMirror();if(id!=='library')return;const L=libState();mode='scene';$('hud').hidden=true;
   if(!L.intro){L.intro=true;save();play([
     {scene:'library',left:'otaku',face:'normal',right:'claude',t:'書庫の床に、本が散らばっている。\n奥には、4つの数字で開く錠前のついた扉があった。'},
     {who:'claude',t:'この扉の向こうに、ChatGPTがいるみたい。'},
@@ -441,6 +481,7 @@ function askLib(){askFlow('誰に、どう頼もう？',ai=>{
       :[{who:sp,right:sp,t:'答えは「2749」だよ！'},
         {who:'otaku',t:'早っ……！でも途中、全然分からなかったな……'}];
     play(lines,showLib)})},showLib)}
+const spk=ai=>['claude','gpt','gem','grok','mochi'].includes(ai)?ai:'claude';
 let kp='';
 function openKeypad(){kp='';$('kpHint').innerHTML='「本を古い順に並べたとき、<br>背表紙のページ番号をつなげた数」';
   // a memo of the books already read, in the order they were found on the floor (sorting them is the player's job)
@@ -473,6 +514,86 @@ function askTidy(){askFlow('書架の片付け、誰に頼む？',ai=>{pay(ai);c
         {who:sp,t:'……あ、本当だ。ごめん、見落としてた。いま戻したよ。'},
         {who:'otaku',t:'AIの「やっておいたよ」は、ちゃんと確かめるのが大事なんだよね……'}]}]}],showLib)},showLib)}
 
+const MIR={fake:'gemA',miss:null,flash:null};   // the fake Gemini stands on the left
+const mirState=()=>S.areas.mirror=S.areas.mirror||{found:{},cleared:false,intro:false,picked:null,asked:{}};
+function enterMirror(){const M=mirState();mode='scene';$('hud').hidden=true;
+  if(!M.intro){M.intro=true;save();play([
+    {scene:'mirror',left:'otaku',face:'normal',right:'claude',t:'灯がともると、同じ部屋が2つ並んで浮かび上がった。'},
+    {who:'otaku',t:'……部屋が2つ？'},
+    {who:'claude',t:'左がもとの部屋。右は、エージェントが作ったコピーみたい。'},
+    {right:'agent',who:'agent',t:'〔更新を確認しています〕どちらも本物です。'},
+    {who:'otaku',t:'ディープフェイク的なやつだ……！本物そっくりの偽物、最近ほんとに多いんだよね'},
+    {right:'claude',who:'claude',t:'ちがうところを4つ見つけたら、コピーは崩れるはず。右の部屋の、ちがうところをタップしてみて。'}],showMirror);return}
+  showMirror()}
+function showMirror(){const M=mirState();mode='area';scene='mirror';stage.left=null;stage.right=null;stage.speaker=null;
+  $('box').hidden=true;$('hud').hidden=false;updBank();$('aName').textContent='本物と偽物の世界';
+  const n=Object.keys(M.found).length;
+  $('aInfo').textContent=M.cleared?`第${S.week}週　${quotaLine()}`:`見つけたちがい ${n}/4\n第${S.week}週　${quotaLine()}`;
+  const B=$('aBtns');B.innerHTML='';
+  const add=(t,fn,cls='btn alt')=>{const b=document.createElement('button');b.className=cls;b.textContent=t;b.addEventListener('click',()=>{audio();SFX.tap();$('area').hidden=true;fn()});B.append(b);return b};
+  if(!M.cleared){
+    if(n<4){add('ちがいを探す',()=>{mode='spot';toast('右の部屋の、ちがうところをタップ');showSpotBar()},'btn');
+      add('AIにお願いする',()=>askMirror());
+      add('AIオタクに聞く',()=>play([{who:'otaku',left:'otaku',t:['偽物って、ぱっと見じゃ分からないんだよね。光とか、細かいところを見るといいって聞いた','時計とか、向きがあるものはあやしいかも……','AIが作った偽物の写真も、指の数とか小物の形がおかしいことが多いんだって'][n%3]},{left:null}],showMirror))}
+    else add('2人のGeminiに会う',()=>meetGeminis(),'btn wide');
+  }
+  add('1週間休む',()=>rest(showMirror));
+  add('マップにもどる',()=>{$('area').hidden=true;toMap()});
+  $('area').hidden=false}
+function showSpotBar(){const B=$('aBtns');$('aName').textContent='ちがいを探す';$('aInfo').textContent=`見つけたちがい ${Object.keys(mirState().found).length}/4`;B.innerHTML='';
+  const b=document.createElement('button');b.className='btn alt wide';b.textContent='探すのをやめる';b.addEventListener('click',()=>{mode='area';showMirror()});B.append(b);$('area').hidden=false}
+function spotTap(e){const r=cv.getBoundingClientRect(),x=(e.clientX-r.left)/r.width*W,y=(e.clientY-r.top)/r.height*H;audio();const M=mirState();
+  let hit=null;for(const side of ['L','R']){const o=ROOM[side];for(const d of DIFFS){if(x>=o.x+d.x-4&&x<=o.x+d.x+d.w+4&&y>=o.y+d.y-4&&y<=o.y+d.y+d.h+4)hit=d}}
+  if(hit&&!M.found[hit.id]){M.found[hit.id]=true;save();beep(880,.08,'triangle',.06);setTimeout(()=>beep(1320,.1,'triangle',.05),80);
+    const n=Object.keys(M.found).length;$('aInfo').textContent=`見つけたちがい ${n}/4`;
+    if(n>=4){mode='scene';$('area').hidden=true;SFX.open();play([
+      {t:'4つ目のちがいを見つけた瞬間、右の部屋にノイズが走って、崩れていった。'},
+      {right:'agent',who:'agent',t:'〔更新を確認しています〕……コピーの維持に失敗しました。'},
+      {left:'otaku',face:'normal',who:'otaku',t:'やった！……あれ、部屋の真ん中に誰かいる'}],()=>meetGeminis())}
+    return}
+  if(!hit){MIR.miss={x,y,t:performance.now()};beep(180,.08,'sawtooth',.03)}}
+function askMirror(){askFlow('誰に、どう頼もう？',ai=>{
+  play([{who:'otaku',left:'otaku',t:`${AIS[ai].name}にどう頼む？`,choice:[
+      {t:'「どこか確かめながら教えて」',reply:[{do:()=>{pay(ai);pending='check'}}]},
+      {t:'「ちがいを全部、答えだけ教えて」',reply:[{do:()=>{pay(ai);pending='drop'}}]}]}],()=>{
+    const how=pending;pending=null;const sp=spk(ai),M=mirState();
+    const left=DIFFS.filter(d=>!M.found[d.id]);const d=left[0];
+    const lines=how==='check'?[
+        {who:sp,right:sp,t:'左と右を、同じ場所どうしで見比べてみるね。'},
+        {who:sp,t:`右の部屋の「${d.name}」、左とちがって見える。自分の目でも確かめてみて。`},
+        {do:()=>{MIR.flash={id:d.id,t:performance.now()+400}}}]
+      :[{who:sp,right:sp,t:`ちがいは「本棚の本が1冊多い」と「${d.name}」だよ！`},
+        {who:'otaku',t:'本棚……？数えたけど、左と同じじゃない……？'},
+        {who:sp,t:'……あ、ごめん。本棚は同じだった。自信満々に言っちゃった。'},
+        {do:()=>{MIR.flash={id:d.id,t:performance.now()+400}}}];
+    play(lines.concat([{right:null,left:null}]),()=>{mode='spot';showSpotBar()})})},showMirror)}
+function meetGeminis(){const M=mirState();mode='scene';$('area').hidden=true;scene='mirror';
+  const ask=[
+    {t:'「好きな食べ物は？」',reply:[{who:'gemA',t:'ラーメンです！毎日3杯食べています！'},{who:'gemB',t:'わたし、食べられないんだ。でも、おいしそうな写真を見るのは好きだよ。'}]},
+    {t:'「さっき、書庫で何があった？」',reply:[{who:'gemA',t:'ChatGPTと一緒に本を並べました！とても楽しかったです！'},{who:'gemB',t:'わたしはずっとここにいたから、見てないの。よかったら教えて？'}]},
+    {t:'「どっちが本物？」',reply:[{who:'gemA',t:'わたしです！100%本物です！'},{who:'gemB',t:'わたしは本物だよ。……って言っても、それだけじゃ決め手にならないよね。'}]}];
+  const pickQ=()=>({who:'otaku',t:'どっちが本物か、質問して確かめよう',choice:ask.map(q=>({t:q.t,reply:q.reply.concat([pickQ2()])})).concat([{t:'本物を選ぶ',say:'「……決めた」',reply:[choose()]}])});
+  const pickQ2=()=>({who:'otaku',t:'ほかにも聞いてみる？',choice:ask.map(q=>({t:q.t,reply:q.reply.concat([pickQ2b()])})).concat([{t:'本物を選ぶ',say:'「……決めた」',reply:[choose()]}])});
+  const pickQ2b=()=>({who:'otaku',t:'ほかにも聞いてみる？',choice:[{t:'本物を選ぶ',say:'「……決めた」',reply:[choose()]}].concat(ask.map(q=>({t:q.t,reply:q.reply})))});
+  function choose(){return {who:'otaku',t:'本物のGeminiは……',choice:[
+    {t:'左のGemini',wrong:true,reply:[{sfx:'wrong',who:'gemA',t:'〔更新を確認しています〕正解です！わたしが本物で……あれ？'},{who:'otaku',face:'cry',t:'今の！頭に変な一言が付いた！左が偽物だ！'},{do:()=>{S.flags.halluc++;save()}},{face:'normal'}]},
+    {t:'右のGemini',reply:[{do:()=>{finishMirror()}}]}]}}
+  play([{scene:'mirror',left:'gemA',right:'gemB',t:'部屋のあとに、Geminiが2人立っていた。\nどちらも同じ姿で、同じ声で話す。'},
+    {who:'gemA',t:'助けに来てくれたんですね！わたしが本物のGeminiです！'},
+    {who:'gemB',t:'来てくれてありがとう。わたしが本物……なんだけど、信じてもらうには、どうしたらいいかな。'},
+    pickQ()],null)}
+function finishMirror(){const M=mirState();M.cleared=true;if(!S.party.includes('gem'))S.party.push('gem');save();SFX.open();
+  queue.unshift(
+    {who:'gemB',t:'……ありがとう！選んでくれた。'},
+    {right:'gemB',left:'agent',who:'agent',t:'〔更新を確認しています〕〔更新を確認しています〕〔更新を確〕'},
+    {left:'otaku',t:'偽物のGemini、ノイズになって消えちゃった……'},
+    {who:'gemB',t:'わたしがGemini。ふたごって呼ばれてるけど、偽物と並べられたのは初めて！'},
+    {who:'otaku',t:'偽物はね、知らないはずのことまで、それっぽく答えちゃうんだよね。本物は「見てない」「分からない」って言えるの'},
+    {who:'gemB',t:'うん。分からないことは、ちゃんと調べてから答えたいな。'},
+    {who:'gemB',t:'これからは、わたしにもお願いしてね。調べものと、写真や絵を見て読み取るのが得意だよ。'},
+    {who:'otaku',t:'Geminiはさ〜日本語が好評なんだよね'},
+    {who:'gemB',t:'えへへ、ありがとう！'},
+    {do:()=>{stage.left=null;stage.right=null;showMirror()}})}
 /* ---------- title & menu ---------- */
 function showTitle(){mode='title';$('title').hidden=false;$('menu').hidden=true;$('box').hidden=true;$('hud').hidden=true;$('panel').hidden=true;$('contBtn').hidden=!S}
 $('startBtn').addEventListener('click',()=>{audio();S=fresh();save();$('title').hidden=true;mode='scene';play(prologue,toMap)});
