@@ -60,6 +60,11 @@ h1{margin:0;font-weight:400;font-size:8.6cqw;line-height:1.3;color:var(--lamp);t
 .grid2 .wide{grid-column:1/-1}
 #keypad{position:absolute;inset:0;background:rgba(14,11,32,.86);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3cqw;padding:6cqw}
 #kpHint{margin:0;font-size:3.6cqw;color:var(--dim);text-align:center;line-height:1.6}
+#kpNotes{width:100%;max-height:34cqh;overflow-y:auto;display:flex;flex-direction:column;gap:1.6cqw;margin:0;padding:0;list-style:none}
+#kpNotes li{background:var(--panel);border:2px solid var(--edge);border-radius:4px;padding:1.6cqw 2.6cqw;font-size:3.3cqw;line-height:1.5;text-align:left}
+#kpNotes b{font-weight:400;color:var(--lamp)}
+#kpNotes .pg{float:right;color:var(--lamp)}
+#kpNotes .none{color:var(--dim);text-align:center;border-style:dashed}
 #kpShow{font-size:10cqw;letter-spacing:.3em;color:var(--lamp);background:var(--panel);border:2px solid var(--edge);border-radius:6px;padding:1cqw 5cqw;font-variant-numeric:tabular-nums;min-width:52cqw;text-align:center}
 #kpKeys{display:grid;grid-template-columns:repeat(3,17cqw);gap:2.4cqw}
 #kpKeys button{font-size:6cqw;background:var(--panel);border:2px solid var(--edge);border-radius:6px;padding:1.6cqw 0}
@@ -91,6 +96,7 @@ h1{margin:0;font-weight:400;font-size:8.6cqw;line-height:1.3;color:var(--lamp);t
 
   <section id="keypad" hidden>
     <p id="kpHint"></p>
+    <ul id="kpNotes" aria-label="読んだ本のメモ"></ul>
     <div id="kpShow">____</div>
     <div id="kpKeys"></div>
   </section>
@@ -436,7 +442,12 @@ function askLib(){askFlow('誰に、どう頼もう？',ai=>{
         {who:'otaku',t:'早っ……！でも途中、全然分からなかったな……'}];
     play(lines,showLib)})},showLib)}
 let kp='';
-function openKeypad(){kp='';$('kpHint').innerHTML='「本を古い順に並べたとき、<br>背表紙のページ番号をつなげた数」';updKp();$('keypad').hidden=false}
+function openKeypad(){kp='';$('kpHint').innerHTML='「本を古い順に並べたとき、<br>背表紙のページ番号をつなげた数」';
+  // a memo of the books already read, in the order they were found on the floor (sorting them is the player's job)
+  const L=libState(),read=LIB.books.filter(b=>L.read[b.id]),ul=$('kpNotes');ul.innerHTML='';
+  if(!read.length){const li=document.createElement('li');li.className='none';li.textContent='まだ本を読んでいない';ul.append(li)}
+  for(const b of read){const li=document.createElement('li');li.innerHTML=`<span class="pg">p.${b.page}</span><b>${b.label}</b><br>${b.text}`;ul.append(li)}
+  updKp();$('keypad').hidden=false}
 function updKp(){$('kpShow').textContent=(kp+'____').slice(0,4)}
 (function buildKeys(){const K=$('kpKeys');['1','2','3','4','5','6','7','8','9','←','0','決定'].forEach(k=>{const b=document.createElement('button');b.textContent=k;if(k==='決定')b.className='ok';
   b.addEventListener('click',()=>{audio();if(k==='←')kp=kp.slice(0,-1);else if(k==='決定')return tryCode();else if(kp.length<4)kp+=k;beep(660,.03,'square',.03);updKp()});K.append(b)});
